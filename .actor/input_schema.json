@@ -1,0 +1,48 @@
+{
+  "title": "Event Finder Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "query": {
+      "title": "Search Query",
+      "type": "string",
+      "description": "Plain English description of what you're looking for. E.g. \"AI/ML conferences in Europe in the next 3 months\"",
+      "editor": "textfield"
+    },
+    "type": {
+      "title": "Search Type",
+      "type": "string",
+      "description": "Whether to search events or open CFPs. Events filter by event start date. CFPs filter by submission deadline",
+      "editor": "select",
+      "default": "events",
+      "enum": ["events", "cfps"],
+      "enumTitles": ["Events", "Open CFPs"]
+    },
+    "dateFrom": {
+      "title": "Date From",
+      "type": "string",
+      "description": "Events: earliest event start date. CFPs: earliest CFP deadline. Defaults to today",
+      "editor": "textfield"
+    },
+    "dateTo": {
+      "title": "Date To",
+      "type": "string",
+      "description": "Events: latest event start date. CFPs: latest CFP deadline",
+      "editor": "textfield"
+    },
+    "location": {
+      "title": "Location",
+      "type": "string",
+      "description": "Country name (e.g. Germany, USA) for exact filtering, or a region (e.g. Europe, Asia, DACH, EMEA, Online) for AI-based filtering. Reduces token usage for large datasets",
+      "editor": "textfield"
+    },
+    "maxResults": {
+      "title": "Max Results",
+      "type": "integer",
+      "description": "Maximum number of results to return. AI picks the most relevant ones up to this limit",
+      "default": 10,
+      "minimum": 1,
+      "maximum": 100
+    }
+  }
+}

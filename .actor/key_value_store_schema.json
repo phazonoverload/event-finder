@@ -1,0 +1,12 @@
+{
+  "actorKeyValueStoreSchemaVersion": 1,
+  "title": "Event Finder Key-Value Store",
+  "collections": {
+    "summaries": {
+      "title": "Summaries",
+      "description": "AI-generated summaries and markdown reports",
+      "keyPrefix": "",
+      "contentTypes": ["text/markdown", "text/plain"]
+    }
+  }
+}

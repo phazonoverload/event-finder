@@ -1,0 +1,68 @@
+{
+  "actorSpecification": 1,
+  "fields": {},
+  "views": {
+    "overview": {
+      "title": "Results",
+      "transformation": {
+        "fields": [
+          "name",
+          "type",
+          "date",
+          "location",
+          "tags",
+          "url",
+          "cfpDeadline",
+          "cfpUrl",
+          "relevanceScore",
+          "reason"
+        ]
+      },
+      "display": {
+        "component": "table",
+        "properties": {
+          "name": {
+            "label": "Event Name",
+            "format": "text"
+          },
+          "type": {
+            "label": "Type",
+            "format": "text"
+          },
+          "date": {
+            "label": "Date",
+            "format": "text"
+          },
+          "location": {
+            "label": "Location",
+            "format": "text"
+          },
+          "tags": {
+            "label": "Tags",
+            "format": "array"
+          },
+          "url": {
+            "label": "URL",
+            "format": "link"
+          },
+          "cfpDeadline": {
+            "label": "CFP Deadline",
+            "format": "text"
+          },
+          "cfpUrl": {
+            "label": "CFP Submission Link",
+            "format": "link"
+          },
+          "relevanceScore": {
+            "label": "Relevance",
+            "format": "number"
+          },
+          "reason": {
+            "label": "Why this event?",
+            "format": "text"
+          }
+        }
+      }
+    }
+  }
+}
