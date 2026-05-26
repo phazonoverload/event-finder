@@ -105,13 +105,7 @@ try {
     }));
     const sortLabel = sortKey === 'cfpDeadline' ? 'CFP deadline' : 'event date';
     log.info(`Dump mode: returning ${results.length} items sorted by ${sortLabel}`);
-  }
-
-  log.info(`Pushing ${results.length} result(s) to dataset...`);
-  for (let i = 0; i < results.length; i++) {
-    const item = results[i];
-    log.debug(`[${i + 1}/${results.length}] Pushing: ${item.name} (score: ${item.relevanceScore})`);
-    await Actor.pushData(item);
+    await Actor.pushData(results);
   }
 
   log.info('Generating AI summary...');

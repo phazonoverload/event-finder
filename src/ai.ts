@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { log } from 'apify';
-import OpenAI from 'openai';
+import { Actor, log } from 'apify';
 
 import type { ActorInput, OutputEvent } from './types.js';
 
@@ -63,49 +62,108 @@ function estimatePromptTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+function getApifyToken(): string {
+  let token = process.env.APIFY_TOKEN;
+  if (!token) {
+    try {
+      const auth = JSON.parse(readFileSync(join(homedir(), '.apify', 'auth.json'), 'utf-8')) as { token?: string };
+      token = auth.token;
+    } catch {
+      // auth file not found - fall through
+    }
+  }
+  if (!token) {
+    throw new Error('No Apify token available. Set APIFY_TOKEN or run `apify login`.');
+  }
+  return token;
+}
+
+const MAX_ITEMS_PER_BATCH = 5;
+
 export async function filterWithAi(
   items: OutputEvent[],
   input: ActorInput,
 ): Promise<OutputEvent[]> {
-  const apiKey = input.openrouterApiKey || process.env.OPENROUTER_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      'OPENROUTER_API_KEY is required for AI filtering. Set it as an input field or environment variable.',
-    );
-  }
-
-  const openai = new OpenAI({
-    baseURL: 'https://openrouter.ai/api/v1',
-    apiKey,
-    defaultHeaders: {
-      'HTTP-Referer': 'https://apify.com/kevinlewis/event-finder',
-      'X-Title': 'Event Finder Actor',
-    },
-  });
-
   const model = findBestModel();
-  const maxItemsPerBatch = 50;
-
-  if (items.length > maxItemsPerBatch) {
-    log.info(`Too many items (${items.length}) for single AI call, processing in batches of ${maxItemsPerBatch}...`);
-    const allResults: OutputEvent[] = [];
-    
-    for (let i = 0; i < items.length; i += maxItemsPerBatch) {
-      const batch = items.slice(i, i + maxItemsPerBatch);
-      log.info(`Processing batch ${Math.floor(i / maxItemsPerBatch) + 1}/${Math.ceil(items.length / maxItemsPerBatch)} (${batch.length} items)...`);
-      
-      const batchResults = await filterBatch(openai, model, batch, input.query);
-      allResults.push(...batchResults);
-    }
-    
-    return allResults;
+  
+  if (items.length <= MAX_ITEMS_PER_BATCH) {
+    const results = await filterBatch(model, items, input.query);
+    await Actor.pushData(results);
+    return results;
   }
   
-  return filterBatch(openai, model, items, input.query);
+  log.info(`Splitting ${items.length} items into batches of ${MAX_ITEMS_PER_BATCH}...`);
+  const batches: OutputEvent[][] = [];
+  for (let i = 0; i < items.length; i += MAX_ITEMS_PER_BATCH) {
+    batches.push(items.slice(i, i + MAX_ITEMS_PER_BATCH));
+  }
+  
+  const allResults: OutputEvent[] = [];
+  for (let i = 0; i < batches.length; i++) {
+    log.info(`Processing batch ${i + 1}/${batches.length} (${batches[i].length} items)`);
+    const batchResults = await filterBatch(model, batches[i], input.query);
+    allResults.push(...batchResults);
+    await Actor.pushData(batchResults);
+    log.info(`Pushed ${batchResults.length} items from batch ${i + 1} to dataset`);
+  }
+  
+  return allResults;
+}
+
+function repairTruncatedJson(text: string): { results: OutputEvent[] } | null {
+  const startIdx = text.indexOf('{"results":');
+  if (startIdx === -1) return null;
+
+  const content = text.substring(startIdx);
+  const itemBoundaries: number[] = [];
+
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+
+    if (ch === '\\') {
+      escaped = true;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+
+    if (inString) continue;
+
+    if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 1) {
+        itemBoundaries.push(i);
+      }
+    }
+  }
+
+  for (let i = itemBoundaries.length - 1; i >= 0; i--) {
+    const candidate = content.substring(0, itemBoundaries[i] + 1) + ']}';
+    try {
+      return JSON.parse(candidate) as { results: OutputEvent[] };
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
 }
 
 async function filterBatch(
-  openai: OpenAI,
   model: string,
   items: OutputEvent[],
   query?: string,
@@ -127,37 +185,45 @@ async function filterBatch(
     `Calling ${model} via OpenRouter with ${items.length} items, ~${estimatedTokens} estimated prompt tokens (${Math.round(promptSize / 1024)} KB)`,
   );
 
+  const token = getApifyToken();
+
   const startTime = Date.now();
   let response;
 
   try {
-    response = await openai.chat.completions.create({
-      model,
-      max_tokens: 16384,
-      temperature: 0.2,
-      messages: [
-        { role: 'system', content: system },
-        { role: 'user', content: userContent },
-      ],
+    response = await fetch('https://openrouter.apify.actor/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 4096,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: userContent },
+        ],
+      }),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.error(`OpenRouter API call failed after ${Date.now() - startTime}ms: ${message}`);
-
-    if (err instanceof OpenAI.APIError) {
-      log.error(`  Status: ${err.status}, Type: ${err.type}, Code: ${err.code}`);
-      if (err.status === 401) log.error('  -> Invalid API key. Check your OPENROUTER_API_KEY.');
-      if (err.status === 402) log.error('  -> Insufficient credits. Top up at https://openrouter.ai.');
-      if (err.status === 429) log.error('  -> Rate limited. Try a more expensive model with higher limits.');
-    }
-
     throw err;
   }
 
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => 'Unknown error');
+    throw new Error(`OpenRouter API error: ${response.status} ${response.statusText} - ${errorText}`);
+  }
+
   const elapsed = Date.now() - startTime;
-  const choice = response.choices?.[0];
+  const result = await response.json() as Record<string, unknown>;
+  const choices = result.choices as { message?: { content?: string }; finish_reason?: string }[] | undefined;
+  const choice = choices?.[0];
   const finishReason = choice?.finish_reason || 'unknown';
-  const { usage } = response;
+  const usage = result.usage as { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | undefined;
 
   if (usage) {
     log.info(`OpenRouter response in ${elapsed}ms — finish_reason: ${finishReason}, prompt_tokens: ${usage.prompt_tokens}, completion_tokens: ${usage.completion_tokens}, total: ${usage.total_tokens}`);
@@ -166,7 +232,8 @@ async function filterBatch(
   }
 
   if (finishReason === 'length') {
-    log.warning('Response was truncated (finish_reason=length). Results may be incomplete. Consider reducing maxResults or the pre-filtered pool.');
+    log.error(`Response truncated (finish_reason=length). Batch of ${items.length} items was too large.`);
+    throw new Error(`OpenRouter response truncated. Reduce batch size from ${items.length} to ${Math.max(3, Math.floor(items.length / 2))} items.`);
   }
 
   const raw = choice?.message?.content?.trim();
@@ -226,37 +293,17 @@ async function filterBatch(
         } catch {
           log.info('Extraction failed, attempting to repair truncated JSON...');
           
-          if (cleaned.endsWith('...') || cleaned.endsWith('"')) {
-            log.info('Response appears truncated, attempting to close open strings and braces...');
-            let repaired = cleaned;
-            
-            if (repaired.endsWith('"')) {
-              repaired = `${repaired.slice(0, -1)}"]`;
-            } else if (repaired.endsWith('...')) {
-              repaired = `${repaired.slice(0, -3)}"]`;
-            }
-            
-            const repairedStart = repaired.indexOf('{');
-            const repairedEnd = repaired.lastIndexOf('}');
-            if (repairedStart !== -1 && repairedEnd !== -1 && repairedEnd > repairedStart) {
-              const repairedExtracted = repaired.substring(repairedStart, repairedEnd + 1);
-              try {
-                parsed = JSON.parse(repairedExtracted);
-                log.info('Successfully repaired and parsed truncated JSON');
-              } catch (repairErr) {
-                log.error(`Repair parse failed: ${repairErr instanceof Error ? repairErr.message : String(repairErr)}`);
-                const snippet = repairedExtracted.length > 500 ? `${repairedExtracted.slice(0, 500)}...` : repairedExtracted;
-                log.error(`Repaired JSON snippet: ${snippet}`);
-                throw new Error(`Failed to parse AI response as JSON: ${repairErr instanceof Error ? repairErr.message : String(repairErr)}`);
-              }
-            }
+          const repaired = repairTruncatedJson(cleaned);
+          if (repaired) {
+            log.info('Successfully repaired and parsed truncated JSON');
+            parsed = repaired;
+          } else {
+            const snippet = extracted.length > 500 ? `${extracted.slice(0, 500)}...` : extracted;
+            log.error(`Extraction parse failed`);
+            log.error(`Extracted JSON snippet: ${snippet}`);
+            log.error(`Raw response length: ${raw.length} chars, cleaned: ${cleaned.length} chars, extracted: ${extracted.length} chars`);
+            throw new Error(`Failed to parse AI response as JSON`);
           }
-          
-          const snippet = extracted.length > 500 ? `${extracted.slice(0, 500)}...` : extracted;
-          log.error(`Extraction parse failed`);
-          log.error(`Extracted JSON snippet: ${snippet}`);
-          log.error(`Raw response length: ${raw.length} chars, cleaned: ${cleaned.length} chars, extracted: ${extracted.length} chars`);
-          throw new Error(`Failed to parse AI response as JSON`);
         }
       } else {
         log.error('Could not find JSON object boundaries in response');
@@ -324,7 +371,6 @@ export async function callOpenRouter(
         { role: 'user', content: userPrompt },
       ],
       temperature: 0.3,
-      max_tokens: 4096,
     }),
   });
 

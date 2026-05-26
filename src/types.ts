@@ -5,7 +5,6 @@ export interface ActorInput {
   dateTo?: string;
   location?: string;
   maxResults?: number;
-  openrouterApiKey?: string;
 }
 
 export interface RawEvent {
