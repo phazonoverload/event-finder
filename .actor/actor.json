@@ -1,24 +1,25 @@
 {
-  "$schema": "https://apify.com/schemas/v1/actor.ide.json",
-  "actorSpecification": 1,
-  "name": "event-finder",
-  "title": "Event Finder — AI-powered tech conference discovery",
-  "description": "Fetch tech conferences and open CFPs from developers.events, filter them using a plain-English query via AI, and get a clean ranked list. No scraping needed.",
-  "version": "0.0",
-  "buildTag": "latest",
-  "meta": {
-    "templateId": "ts-empty",
-    "generatedBy": "Claude Code with Claude Sonnet 4.5"
-  },
-  "dockerfile": "../Dockerfile",
-  "env": {
-    "OPENROUTER_MODEL": {
-      "description": "Model to use via OpenRouter (default: deepseek/deepseek-v4-flash)",
-      "default": "deepseek/deepseek-v4-flash"
-    }
-  },
-  "storages": {
-    "dataset": "./dataset_schema.json",
-    "keyValueStore": "./key_value_store_schema.json"
-  }
+    "$schema": "https://apify.com/schemas/v1/actor.ide.json",
+    "actorSpecification": 1,
+    "name": "event-finder",
+    "title": "Event Finder — AI-powered tech conference discovery",
+    "description": "Fetch tech conferences and open CFPs from developers.events, filter them using a plain-English query via AI, and get a clean ranked list. No scraping needed.",
+    "version": "0.0",
+    "buildTag": "latest",
+    "meta": {
+        "templateId": "ts-empty",
+        "generatedBy": "Codex with GPT-6.1-sol"
+    },
+    "dockerfile": "../Dockerfile",
+    "env": {
+        "OPENROUTER_MODEL": {
+            "description": "Model to use via OpenRouter (default: deepseek/deepseek-v4-flash)",
+            "default": "deepseek/deepseek-v4-flash"
+        }
+    },
+    "storages": {
+        "dataset": "./dataset_schema.json",
+        "keyValueStore": "./key_value_store_schema.json"
+    },
+    "output": "./output_schema.json"
 }

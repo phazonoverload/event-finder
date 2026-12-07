@@ -5,7 +5,7 @@
     "summaries": {
       "title": "Summaries",
       "description": "AI-generated summaries and markdown reports",
-      "keyPrefix": "",
+      "keyPrefix": "summary",
       "contentTypes": ["text/markdown", "text/plain"]
     }
   }

@@ -1,0 +1,16 @@
+{
+    "actorOutputSchemaVersion": 1,
+    "title": "Event Finder — AI-powered tech conference discovery Output",
+    "properties": {
+        "dataset": {
+            "type": "string",
+            "title": "Matching Events",
+            "template": "{{links.apiDefaultDatasetUrl}}/items"
+        },
+        "summary": {
+            "type": "string",
+            "title": "Event Summary",
+            "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/summary.md"
+        }
+    }
+}
